@@ -350,14 +350,16 @@ function renderSetup(){
     const st=customStart!==null?customStart:startFor(sel.length);
     S={ round:1, start:st, over:false,
         players:sel.map((id,i)=>{const r=roster.find(p=>p.id===id);
-          return{id,name:r.name,color:AV[i%AV.length],money:st,toilet:false,bday:false}}),
+          return{id,name:r.name,color:AV[i%AV.length],money:st}}),
         history:[] };
     persist(); screen="game"; buzz(16); render();
   };
 }
 
 /* ============ partida ============ */
-function eligible(p){ return !p.toilet && !p.bday }
+// El baño y el cumpleaños valen solo para la cuenta que se está pidiendo:
+// se marcan en su panel y no pasan de un bar al siguiente.
+function eligible(p){ return !(B && B.fuera[p.id]) }
 function alive(){ return S.players.filter(p=>p.money>0) }
 
 function renderGame(){
@@ -380,10 +382,7 @@ function renderGame(){
           <div class="av" style="background:${p.color}">${esc(ini(p.name))}</div>
           <div class="pn">
             <b>${esc(p.name)}</b>
-            ${p.toilet||p.bday?`<div class="flags">
-              ${p.toilet?'<span class="flag t">🚻 Baño</span>':""}
-              ${p.bday?'<span class="flag b">🎂 Cumple</span>':""}
-            </div>`:(p.money<=0?`<small>Sin ahorros</small>`:(last[p.id]?`<small>−${eur(last[p.id])} en el bar ${S.history[0].round}</small>`:""))}
+            ${p.money<=0?`<small>Sin ahorros</small>`:(last[p.id]?`<small>−${eur(last[p.id])} en el bar ${S.history[0].round}</small>`:"")}
           </div>
           <div class="pm num">${eur(p.money)}</div>
         </div>`}).join("")}
@@ -430,9 +429,7 @@ function playerSheet(id){
 /* ---- hoja de la cuenta ---- */
 let B;
 function billSheet(){
-  const elig=S.players.filter(eligible);
-  if(!elig.length){toast("Todos están en el baño o de cumpleaños");return}
-  B={ amount:"", tip:"", asker:(elig[0]||{}).id, mode:"solo", other:null };
+  B={ amount:"", tip:"", asker:(S.players[0]||{}).id, mode:"solo", other:null, fuera:{} };
   sheet("Pedir la cuenta", billBody(), billFoot(), box=>{
     box.addEventListener("click",onBillClick);
     document.getElementById("sh-f").addEventListener("click",onBillClick);
@@ -493,8 +490,9 @@ function billBody(){
       elegir y no entra en el reparto. Toca otra vez para quitarlo.
     </div>
     <div class="roster">
-      ${S.players.map(p=>`<button class="chip ${p.toilet?"t":p.bday?"b":""}" data-fuera="${p.id}">
-        <span class="ico">${p.toilet?"🚻":p.bday?"🎂":"·"}</span>${esc(p.name)}</button>`).join("")}
+      ${S.players.map(p=>{const e=B.fuera[p.id];
+        return `<button class="chip ${e==="toilet"?"t":e==="bday"?"b":""}" data-fuera="${p.id}">
+        <span class="ico">${e==="toilet"?"🚻":e==="bday"?"🎂":"·"}</span>${esc(p.name)}</button>`}).join("")}
     </div>
   </div>
 
@@ -578,16 +576,16 @@ function onBillClick(e){
     buzz(6); B.amount=String(Math.round((cents(B.amount)+ +q.dataset.plus*100))/100); refreshBill(); return;
   }
   const f=t.closest("[data-fuera]"); if(f){
-    const p=S.players.find(x=>x.id===f.dataset.fuera);
-    if(!p.toilet && !p.bday) p.toilet=true;
-    else if(p.toilet){ p.toilet=false; p.bday=true }
-    else p.bday=false;
+    const id=f.dataset.fuera, ahora=B.fuera[id];
+    if(!ahora) B.fuera[id]="toilet";
+    else if(ahora==="toilet") B.fuera[id]="bday";
+    else delete B.fuera[id];
     // si el que pedía la cuenta se sale de la ronda, pasa al siguiente
-    if(!eligible(p)){
-      if(B.asker===p.id) B.asker=(S.players.find(eligible)||{}).id;
-      if(B.other===p.id) B.other=null;
+    if(B.fuera[id]){
+      if(B.asker===id) B.asker=(S.players.find(eligible)||{}).id;
+      if(B.other===id) B.other=null;
     }
-    persist(); buzz(8); refreshBill(); return;
+    buzz(8); refreshBill(); return;
   }
   const a=t.closest("[data-ask]"); if(a){ buzz(8); B.asker=a.dataset.ask;
     if(B.other===B.asker)B.other=null; refreshBill(); return }
@@ -606,12 +604,11 @@ document.addEventListener("input",e=>{
 
 function payBill(){
   const r=split();
-  const snap=S.players.map(p=>({id:p.id,money:p.money,toilet:p.toilet,bday:p.bday}));
+  const snap=S.players.map(p=>({id:p.id,money:p.money}));
   r.lines.forEach(l=>{ const p=S.players.find(x=>x.id===l.id); if(p)p.money-=l.amount });
   S.history.unshift({ round:S.round, total:Math.max(0,r.total), mode:B.mode, free:r.free,
     lines:r.lines.map(l=>({id:l.id,name:(S.players.find(p=>p.id===l.id)||{}).name,amount:l.amount})), snap });
   S.round++;
-  S.players.forEach(p=>{p.toilet=false;p.bday=false});
   persist(); closeSheet(); buzz(26);
   checkEnd(); render();
   if(!S.over) toast(r.free?"Ronda cerrada · nadie pagó":"Pagado "+eur(Math.max(0,r.total)));
@@ -619,8 +616,7 @@ function payBill(){
 function undo(){
   if(!S.history.length)return;
   const h=S.history.shift();
-  h.snap.forEach(s=>{const p=S.players.find(x=>x.id===s.id);
-    if(p){p.money=s.money;p.toilet=s.toilet;p.bday=s.bday}});
+  h.snap.forEach(s=>{const p=S.players.find(x=>x.id===s.id); if(p)p.money=s.money});
   S.round=h.round; S.over=false; persist(); buzz(14); render(); toast("Ronda deshecha");
 }
 function checkEnd(){ S.over = S.players.some(p=>p.money<=0); persist() }
@@ -654,7 +650,7 @@ function menuSheet(){
       if(a==="edit"){ sel=S.players.map(p=>p.id).filter(id=>roster.some(r=>r.id===id));
         customStart=null; screen="setup"; render() }
       if(a==="new"){ if(confirm("¿Reiniciar los ahorros de todos?")){
-        S.players.forEach(p=>{p.money=S.start;p.toilet=false;p.bday=false});
+        S.players.forEach(p=>{p.money=S.start});
         S.round=1;S.history=[];S.over=false;persist();render();toast("Partida reiniciada")} }
     });
     document.getElementById("cl").onclick=closeSheet;
@@ -691,7 +687,7 @@ function renderEnd(){
   </div>`;
   document.getElementById("undo2").onclick=undo;
   document.getElementById("again").onclick=()=>{
-    S.players.forEach(p=>{p.money=S.start;p.toilet=false;p.bday=false});
+    S.players.forEach(p=>{p.money=S.start});
     S.round=1;S.history=[];S.over=false;persist();render();
   };
   document.getElementById("others").onclick=()=>{
@@ -702,7 +698,8 @@ function renderEnd(){
 
 /* ============ sheet genérico ============ */
 function sheet(title,body,foot,after){
-  closeSheet();
+  // quita la hoja anterior sin descartar la cuenta que se acaba de preparar
+  const previa=document.getElementById("ov"); if(previa)previa.remove();
   const ov=document.createElement("div");ov.className="ov";ov.id="ov";
   ov.innerHTML=`<div class="sheet">
     <div class="sh-h"><h2>${title}</h2><button class="icb" id="shx">✕</button></div>
@@ -713,7 +710,7 @@ function sheet(title,body,foot,after){
   document.getElementById("shx").onclick=closeSheet;
   after&&after(document.getElementById("sh-b"));
 }
-function closeSheet(){const o=document.getElementById("ov");o&&o.remove()}
+function closeSheet(){const o=document.getElementById("ov");o&&o.remove();B=null}
 
 /* botón Atrás de Android: cierra la hoja abierta antes de salir */
 window.alVolver=function(){
