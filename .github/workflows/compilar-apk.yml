@@ -20,7 +20,14 @@ jobs:
       FIRMA_B64: ${{ secrets.FIRMA_B64 }}
       FIRMA_PASS: ${{ secrets.FIRMA_PASS }}
     steps:
-      - uses: actions/checkout@v4
+      # El repositorio usa formato SHA-256 y actions/checkout no lo soporta,
+      # pero git a secas sí.
+      - name: Descargar el código
+        run: |
+          git clone --depth 1 --branch "${GITHUB_REF_NAME}" \
+            "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" .
+          git log --oneline -1
+
 
       - uses: actions/setup-java@v4
         with:
