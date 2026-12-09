@@ -52,8 +52,12 @@ jobs:
 
       - name: Componentes del SDK
         run: |
-          yes | sdkmanager --licenses >/dev/null 2>&1 || true
-          sdkmanager "platforms;android-35" "build-tools;35.0.0" >/dev/null
+          SDK="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          MGR="$SDK/cmdline-tools/latest/bin/sdkmanager"
+          [ -x "$MGR" ] || MGR=$(find "$SDK/cmdline-tools" -name sdkmanager -type f | head -1)
+          echo "sdkmanager: $MGR"
+          yes | "$MGR" --licenses >/dev/null 2>&1 || true
+          "$MGR" "platforms;android-35" "build-tools;35.0.0" >/dev/null
 
       - uses: gradle/actions/setup-gradle@v4
         with:
