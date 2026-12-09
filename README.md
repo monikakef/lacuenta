@@ -73,7 +73,6 @@ Quien la pide paga el total de lo que se haya jugado en la ronda. Encima de eso:
 Quien está **en el baño** o **de cumpleaños** se marca dentro del panel de la cuenta:
 toca su nombre para ponerlo en el baño, otra vez para cumpleaños y otra para quitarlo.
 No paga, no se le puede elegir y no entra en el reparto. Al cerrar la cuenta se limpian solos.
-entra en el reparto. La app los quita de la ronda sola al cerrar la cuenta.
 
 La partida acaba cuando alguien se queda sin ahorros; gana quien más conserve.
 Si hay empate, desempata quien lleve más dinero suelto encima.
