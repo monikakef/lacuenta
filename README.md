@@ -1,4 +1,4 @@
-# lacuenta
+# lacuenta — La cuenta byFran
 
 Marcador para el juego de mesa **La Cuenta** (2Tomatoes Games), adaptado hasta **14 jugadores**.
 Lleva la cuenta de los ahorros de cada uno, quién paga en cada bar y cómo se reparte.
