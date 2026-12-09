@@ -95,6 +95,9 @@
     display:grid;place-items:center;font-size:10px;color:transparent;flex:none}
   .chip.on .tick{background:var(--orange);border-color:var(--orange);color:#fff}
   .chip .x{color:var(--faint);font-size:16px;padding:0 2px;margin:-4px -6px -4px 0}
+  .chip .ico{width:17px;text-align:center;font-size:13px;flex:none;color:var(--faint)}
+  .chip.t{background:rgba(96,140,190,.17);border-color:rgba(96,140,190,.55);color:#a9c8ea}
+  .chip.b{background:rgba(232,178,60,.15);border-color:rgba(232,178,60,.55);color:#f0cf8a}
 
   input[type=text],input[type=number]{
     width:100%;padding:13px 14px;border-radius:12px;border:1px solid var(--line);
@@ -403,13 +406,8 @@ function renderGame(){
 function playerSheet(id){
   const p=S.players.find(x=>x.id===id);
   sheet(esc(p.name),`
-    <div class="opts">
-      <button class="opt ${p.toilet?"on":""}" data-f="toilet">
-        <span class="dot"></span><div><b>🚻 En el baño</b>
-        <small>No paga, no se le puede elegir y no entra en el reparto</small></div></button>
-      <button class="opt ${p.bday?"on":""}" data-f="bday">
-        <span class="dot"></span><div><b>🎂 Cumpleaños</b>
-        <small>Igual que el baño, pero dura toda la ronda</small></div></button>
+    <div class="muted" style="margin-bottom:4px">
+      El baño y el cumpleaños se marcan al pedir la cuenta.
     </div>
     <div class="sect">
       <div class="sect-h"><div class="lab">Corregir ahorros</div></div>
@@ -421,11 +419,6 @@ function playerSheet(id){
     </div>`,
   `<button class="btn pri" id="done">Hecho</button>`,
   box=>{
-    box.addEventListener("click",e=>{
-      const o=e.target.closest(".opt"); if(!o)return;
-      p[o.dataset.f]=!p[o.dataset.f]; persist(); buzz(8);
-      o.classList.toggle("on",p[o.dataset.f]);
-    });
     document.getElementById("done").onclick=()=>{
       const v=parseFloat(String(document.getElementById("fix").value).replace(",","."));
       if(isFinite(v)) p.money=Math.round(v*100);
@@ -494,6 +487,18 @@ function billBody(){
   </div>
 
   <div class="sect">
+    <div class="sect-h"><div class="lab">Fuera de la ronda</div></div>
+    <div class="muted" style="margin:-2px 0 10px;font-size:13.5px">
+      Toca a quien esté en el baño 🚻 o de cumpleaños 🎂. No paga, no se le puede
+      elegir y no entra en el reparto. Toca otra vez para quitarlo.
+    </div>
+    <div class="roster">
+      ${S.players.map(p=>`<button class="chip ${p.toilet?"t":p.bday?"b":""}" data-fuera="${p.id}">
+        <span class="ico">${p.toilet?"🚻":p.bday?"🎂":"·"}</span>${esc(p.name)}</button>`).join("")}
+    </div>
+  </div>
+
+  <div class="sect">
     <div class="sect-h"><div class="lab">¿Quién pide la cuenta?</div></div>
     <div class="roster">
       ${elig.map(p=>`<button class="chip ${B.asker===p.id?"on":""}" data-ask="${p.id}">
@@ -547,6 +552,8 @@ function receiptHTML(){
   </div>`;
 }
 function billFoot(){
+  const hay = S.players.some(eligible);
+  if(!hay) return `<button class="btn pri" id="pay" disabled>Todos están fuera de la ronda</button>`;
   const r=split(), ready = B.mode!=="medias"||B.other;
   return `<button class="btn pri" id="pay" ${ready?"":"disabled"}>
     ${ready?(r.free?"Confirmar · nadie paga":"Pagar "+eur(Math.max(0,r.total))):"Elige con quién la pagas"}
@@ -569,6 +576,18 @@ function onBillClick(e){
   }
   const q=t.closest("[data-plus]"); if(q){
     buzz(6); B.amount=String(Math.round((cents(B.amount)+ +q.dataset.plus*100))/100); refreshBill(); return;
+  }
+  const f=t.closest("[data-fuera]"); if(f){
+    const p=S.players.find(x=>x.id===f.dataset.fuera);
+    if(!p.toilet && !p.bday) p.toilet=true;
+    else if(p.toilet){ p.toilet=false; p.bday=true }
+    else p.bday=false;
+    // si el que pedía la cuenta se sale de la ronda, pasa al siguiente
+    if(!eligible(p)){
+      if(B.asker===p.id) B.asker=(S.players.find(eligible)||{}).id;
+      if(B.other===p.id) B.other=null;
+    }
+    persist(); buzz(8); refreshBill(); return;
   }
   const a=t.closest("[data-ask]"); if(a){ buzz(8); B.asker=a.dataset.ask;
     if(B.other===B.asker)B.other=null; refreshBill(); return }
