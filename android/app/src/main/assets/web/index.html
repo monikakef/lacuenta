@@ -123,11 +123,13 @@
   .bar-tag i{flex:1;height:1px;background:var(--line);font-style:normal}
 
   .plist{display:flex;flex-direction:column;gap:7px}
-  .p{display:flex;align-items:center;gap:11px;padding:9px 13px;border-radius:13px;
+  .p{display:flex;align-items:center;gap:11px;padding:9px 13px 13px;border-radius:13px;
     background:var(--surf);border:1px solid var(--line);position:relative;overflow:hidden;cursor:pointer}
   .p:active{transform:scale(.99)}
-  .p .fill{position:absolute;left:0;top:0;bottom:0;background:rgba(242,118,46,.075);
-    transition:width .5s cubic-bezier(.2,.7,.3,1)}
+  .p .track{position:absolute;left:13px;right:13px;bottom:6px;height:3px;border-radius:2px;
+    background:rgba(255,236,214,.08);overflow:hidden}
+  .p .track i{display:block;height:100%;border-radius:2px;
+    transition:width .55s cubic-bezier(.2,.7,.3,1),background-color .55s ease}
   .p > *{position:relative}
   .av{width:34px;height:34px;border-radius:10px;flex:none;display:grid;place-items:center;
     font-weight:700;font-size:14px;color:#1b120e}
@@ -254,6 +256,21 @@ const eur=c=>{const v=c/100;return v.toLocaleString("es-ES",{minimumFractionDigi
 const esc=s=>String(s).replace(/[&<>"]/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[m]));
 const ini=n=>n.trim().slice(0,2).toUpperCase()||"?";
 const startFor=n=>(900+(n-3)*100)*100;   // 3→900 € … 14→2.000 €
+
+// Color de la barra según lo que le queda: verde con el bolsillo lleno,
+// ámbar a la mitad, rojo cuando se está quedando sin nada.
+const PARADAS=[[0,[205,62,58]],[35,[224,122,52]],[65,[232,178,60]],[100,[104,185,78]]];
+function colorSaldo(pct){
+  pct=Math.max(0,Math.min(100,pct));
+  for(let i=1;i<PARADAS.length;i++){
+    const [p1,c1]=PARADAS[i-1], [p2,c2]=PARADAS[i];
+    if(pct<=p2){
+      const t=(pct-p1)/(p2-p1);
+      return "rgb("+c1.map((v,j)=>Math.round(v+(c2[j]-v)*t)).join(",")+")";
+    }
+  }
+  return "rgb(104,185,78)";
+}
 let toastT;
 function toast(m){clearTimeout(toastT);document.querySelectorAll(".toast").forEach(e=>e.remove());
   const d=document.createElement("div");d.className="toast";d.textContent=m;document.body.appendChild(d);
@@ -378,13 +395,13 @@ function renderGame(){
       ${S.players.map(p=>{
         const pct=Math.max(0,Math.min(100,p.money/S.start*100));
         return `<div class="p ${p.money<=0?"broke":""}" data-id="${p.id}">
-          <div class="fill" style="width:${pct}%"></div>
+          <div class="track"><i style="width:${pct}%;background:${colorSaldo(pct)}"></i></div>
           <div class="av" style="background:${p.color}">${esc(ini(p.name))}</div>
           <div class="pn">
             <b>${esc(p.name)}</b>
             ${p.money<=0?`<small>Sin ahorros</small>`:(last[p.id]?`<small>−${eur(last[p.id])} en el bar ${S.history[0].round}</small>`:"")}
           </div>
-          <div class="pm num">${eur(p.money)}</div>
+          <div class="pm num" style="color:${p.money>0?colorSaldo(pct):"var(--wine)"}">${eur(p.money)}</div>
         </div>`}).join("")}
     </div>
     <div class="fab">
