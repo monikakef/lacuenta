@@ -12,6 +12,9 @@ on:
       - "web/**"
       - ".github/workflows/compilar-apk.yml"
 
+permissions:
+  contents: write
+
 jobs:
   apk:
     runs-on: ubuntu-latest
@@ -77,3 +80,18 @@ jobs:
           name: la-cuenta-apk
           path: salida/la-cuenta.apk
           if-no-files-found: error
+
+      # El APK también se deja en el repositorio, para poder descargarlo
+      # directamente desde el móvil sin pasar por la pestaña Actions.
+      - name: Publicar el APK en el repositorio
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          cp salida/la-cuenta.apk app/la-cuenta.apk
+          git add app/la-cuenta.apk
+          if git diff --cached --quiet; then
+            echo "El APK no ha cambiado"
+          else
+            git commit -m "APK compilado desde ${GITHUB_SHA:0:12}"
+            git push origin HEAD:"${GITHUB_REF_NAME}"
+          fi
