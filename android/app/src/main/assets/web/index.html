@@ -447,14 +447,18 @@ function playerSheet(id){
 /* ---- hoja de la cuenta ---- */
 let B;
 function billSheet(){
-  B={ amount:"", tip:"", asker:(S.players[0]||{}).id, mode:"solo", other:null, fuera:{} };
+  B={ amount:"", tip:"", tipN:1, asker:(S.players[0]||{}).id, mode:"solo", other:null, fuera:{} };
   sheet("Pedir la cuenta", billBody(), billFoot(), box=>{
     box.addEventListener("click",onBillClick);
     document.getElementById("sh-f").addEventListener("click",onBillClick);
   });
 }
 const cents=s=>{const v=parseFloat(String(s||"0").replace(",","."));return isFinite(v)?Math.round(v*100):0};
-function billTotal(){ return cents(B.amount)+cents(B.tip) }
+function tipTotal(){ return cents(B.tip)*B.tipN }
+function billTotal(){ return cents(B.amount)+tipTotal() }
+function tipText(){
+  return tipTotal()>0 ? "+ "+eur(tipTotal())+" de propina ("+B.tipN+" × "+eur(cents(B.tip))+")" : "";
+}
 
 function split(){
   const tot=billTotal(), out=[];
@@ -480,7 +484,7 @@ function billBody(){
   <div class="amount-disp">
     <div class="lab">Importe de la cuenta</div>
     <div class="v num ${amt?"":"zero"}" id="disp">${B.amount?B.amount.replace(".",",")+" €":"0 €"}</div>
-    ${cents(B.tip)?`<div class="muted" style="margin-top:6px">+ ${eur(cents(B.tip))} de propina</div>`:""}
+    <div class="muted" id="tiptxt" style="margin-top:6px">${tipText()}</div>
   </div>
   <div class="keypad">
     ${[1,2,3,4,5,6,7,8,9].map(d=>`<button data-k="${d}">${d}</button>`).join("")}
@@ -495,9 +499,17 @@ function billBody(){
   <div class="sect">
     <div class="sect-h"><div class="lab">Propina 🫒 (tapa más barata)</div></div>
     <div class="money-row">
-      <div style="flex:1;font-size:13px;color:var(--faint)">Se suma a la cuenta</div>
+      <div style="flex:1;font-size:13px;color:var(--faint)">Valor de cada propina</div>
       <input type="number" id="tip" class="num" inputmode="decimal" value="${B.tip}" placeholder="0" step="5">
       <span style="font-size:20px;font-weight:600;color:var(--dim)">€</span>
+    </div>
+    <div class="money-row" style="margin-top:8px">
+      <div style="flex:1;font-size:13px;color:var(--faint)">Cuántas propinas hay</div>
+      <div class="stepper">
+        <button data-tipn="-1" ${B.tipN<=1?"disabled":""}>−</button>
+        <b class="num">${B.tipN}</b>
+        <button data-tipn="1" ${B.tipN>=20?"disabled":""}>+</button>
+      </div>
     </div>
   </div>
 
@@ -590,6 +602,9 @@ function onBillClick(e){
           B.amount=(B.amount==="0"?"":B.amount)+v }
     refreshBill(); return;
   }
+  const n=t.closest("[data-tipn]"); if(n){
+    buzz(6); B.tipN=Math.max(1,Math.min(20,B.tipN+ +n.dataset.tipn)); refreshBill(); return;
+  }
   const q=t.closest("[data-plus]"); if(q){
     buzz(6); B.amount=String(Math.round((cents(B.amount)+ +q.dataset.plus*100))/100); refreshBill(); return;
   }
@@ -614,6 +629,7 @@ function onBillClick(e){
 }
 document.addEventListener("input",e=>{
   if(e.target.id==="tip"&&B){ B.tip=e.target.value;
+    document.getElementById("tiptxt").textContent=tipText();
     document.getElementById("sh-f").innerHTML=billFoot();
     const rec=document.querySelector(".receipt");
     if(rec) rec.outerHTML=receiptHTML();
