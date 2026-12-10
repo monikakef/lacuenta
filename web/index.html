@@ -393,7 +393,7 @@ function renderGame(){
   <div class="scr">
     <div class="bar-tag"><i></i><span>🍷 Ronda ${S.round}</span><i></i></div>
     <div class="plist" id="pl">
-      ${S.players.map(p=>{
+      ${[...S.players].sort((a,b)=>a.money-b.money).map(p=>{
         const pct=Math.max(0,Math.min(100,p.money/S.start*100));
         return `<div class="p ${p.money<=0?"broke":""}" data-id="${p.id}">
           <div class="track"><i style="width:${pct}%;background:${colorSaldo(pct)}"></i></div>
