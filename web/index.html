@@ -138,6 +138,8 @@
   .pn b{display:block;font-weight:600;font-size:15.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .pn small{color:var(--faint);font-size:12px}
   .pm{font-size:18.5px;font-weight:700;letter-spacing:-.02em}
+  .quit{width:34px;height:34px;flex:none;border-radius:9px;border:1px solid var(--line);
+    background:var(--surf2);color:var(--dim);font-size:14px;cursor:pointer}
   .p.broke{opacity:.55}
   .p.broke .pm{color:var(--wine)}
   .flags{display:flex;gap:4px;margin-top:3px}
@@ -338,8 +340,8 @@ function renderSetup(){
   $("ros")&&$("ros").addEventListener("click",e=>{
     const del=e.target.closest("[data-del]");
     if(del){e.stopPropagation();const id=del.dataset.del;const p=roster.find(x=>x.id===id);
-      if(confirm(`¿Quitar a ${p.name} de la lista guardada?`)){
-        roster=roster.filter(x=>x.id!==id);sel=sel.filter(x=>x!==id);persist();renderSetup()}
+      preguntar("Quitar de la lista",`¿Quitar a ${esc(p.name)} de la lista guardada?`,"Quitar",()=>{
+        roster=roster.filter(x=>x.id!==id);sel=sel.filter(x=>x!==id);persist();renderSetup()});
       return}
     const c=e.target.closest(".chip"); if(!c)return;
     const id=c.dataset.id;
@@ -403,6 +405,7 @@ function renderGame(){
             ${p.money<=0?`<small>Sin ahorros</small>`:(last[p.id]?`<small>−${eur(last[p.id])} en el bar ${S.history[0].round}</small>`:"")}
           </div>
           <div class="pm num" style="color:${p.money>0?colorSaldo(pct):"var(--wine)"}">${eur(p.money)}</div>
+          ${S.players.length>2?`<button class="quit" data-quit="${p.id}" aria-label="Quitar a ${esc(p.name)}">✕</button>`:""}
         </div>`}).join("")}
     </div>
     <div class="fab">
@@ -411,12 +414,31 @@ function renderGame(){
   </div>`;
 
   document.getElementById("pl").addEventListener("click",e=>{
+    const q=e.target.closest("[data-quit]");
+    if(q){ buzz(8); quitPlayer(q.dataset.quit); return }
     const el=e.target.closest(".p"); if(!el)return;
     buzz(8); playerSheet(el.dataset.id);
   });
   document.getElementById("bill").onclick=billSheet;
   document.getElementById("menu").onclick=menuSheet;
   const u=document.getElementById("undo"); u&&(u.onclick=undo);
+}
+
+/* ---- quitar jugador y repartir su dinero ---- */
+function quitPlayer(id){
+  const p=S.players.find(x=>x.id===id); if(!p||S.players.length<=2)return;
+  const resto=S.players.filter(x=>x.id!==id), bote=Math.max(0,p.money);
+  const base=Math.floor(bote/resto.length), sobra=bote-base*resto.length;
+  const cuanto=sobra?`entre ${eur(base)} y ${eur(base+1)}`:eur(base);
+  preguntar("Quitar jugador",
+    `¿Quitar a <b>${esc(p.name)}</b> de la partida? Sus ${eur(bote)} se reparten entre los otros
+     ${resto.length}: ${cuanto} cada uno.`,"Quitar y repartir",()=>{
+    const antes=S.players.map(x=>({...x}));
+    resto.forEach((x,i)=>{x.money+=base+(i<sobra?1:0)});
+    S.players=resto;
+    S.history.unshift({round:S.round,total:bote,baja:p.name,lines:[],antes});
+    persist(); buzz(26); render(); toast(p.name+" fuera · dinero repartido");
+  });
 }
 
 /* ---- hoja de jugador ---- */
@@ -650,8 +672,10 @@ function payBill(){
 function undo(){
   if(!S.history.length)return;
   const h=S.history.shift();
-  h.snap.forEach(s=>{const p=S.players.find(x=>x.id===s.id); if(p)p.money=s.money});
-  S.round=h.round; S.over=false; persist(); buzz(14); render(); toast("Ronda deshecha");
+  if(h.baja) S.players=h.antes;
+  else h.snap.forEach(s=>{const p=S.players.find(x=>x.id===s.id); if(p)p.money=s.money});
+  S.round=h.round; S.over=false; persist(); buzz(14); render();
+  toast(h.baja?h.baja+" vuelve a la partida":"Ronda deshecha");
 }
 function checkEnd(){ S.over = S.players.some(p=>p.money<=0); persist() }
 
@@ -661,7 +685,7 @@ function menuSheet(){
     <div class="opts">
       <button class="opt" data-a="undo" ${S.history.length?"":'style="opacity:.4;pointer-events:none"'}>
         <span class="dot" style="border:none;font-size:17px">↩︎</span>
-        <div><b>Deshacer última ronda</b><small>${S.history.length?"Vuelve al estado anterior":"Todavía no hay rondas"}</small></div></button>
+        <div><b>Deshacer lo último</b><small>${S.history.length?"Vuelve al estado anterior":"Todavía no hay rondas"}</small></div></button>
       <button class="opt" data-a="edit">
         <span class="dot" style="border:none;font-size:17px">👥</span>
         <div><b>Cambiar jugadores</b><small>Empieza una partida nueva con otra gente</small></div></button>
@@ -672,8 +696,8 @@ function menuSheet(){
     ${S.history.length?`<div class="sect">
       <div class="sect-h"><div class="lab">Rondas jugadas</div></div>
       <div class="card">${S.history.map(h=>`
-        <div class="hist"><div><b>Bar nº ${h.round}</b>
-          <small>${h.free?"Nadie pagó":h.lines.map(l=>esc(l.name)+" "+eur(l.amount)).join(" · ")}</small></div>
+        <div class="hist"><div><b>${h.baja?"Se va "+esc(h.baja):"Bar nº "+h.round}</b>
+          <small>${h.baja?"Dinero repartido":h.free?"Nadie pagó":h.lines.map(l=>esc(l.name)+" "+eur(l.amount)).join(" · ")}</small></div>
           <b class="num">${eur(h.total)}</b></div>`).join("")}</div>
     </div>`:""}`,
   `<button class="btn ghost" id="cl">Cerrar</button>`, box=>{
@@ -683,9 +707,9 @@ function menuSheet(){
       if(a==="undo")undo();
       if(a==="edit"){ sel=S.players.map(p=>p.id).filter(id=>roster.some(r=>r.id===id));
         customStart=null; screen="setup"; render() }
-      if(a==="new"){ if(confirm("¿Reiniciar los ahorros de todos?")){
+      if(a==="new"){ preguntar("Reiniciar ahorros","¿Reiniciar los ahorros de todos?","Reiniciar",()=>{
         S.players.forEach(p=>{p.money=S.start});
-        S.round=1;S.history=[];S.over=false;persist();render();toast("Partida reiniciada")} }
+        S.round=1;S.history=[];S.over=false;persist();render();toast("Partida reiniciada")}) }
     });
     document.getElementById("cl").onclick=closeSheet;
   });
@@ -745,6 +769,17 @@ function sheet(title,body,foot,after){
   after&&after(document.getElementById("sh-b"));
 }
 function closeSheet(){const o=document.getElementById("ov");o&&o.remove();B=null}
+
+/* confirmación dentro de la app: la carcasa no muestra los confirm() del navegador */
+function preguntar(titulo,texto,boton,si){
+  sheet(titulo,`<div class="muted" style="font-size:15.5px">${texto}</div>`,
+    `<div class="row"><button class="btn" id="no">Cancelar</button>
+     <button class="btn pri" id="si">${boton}</button></div>`,
+    ()=>{
+      document.getElementById("no").onclick=closeSheet;
+      document.getElementById("si").onclick=()=>{closeSheet();si()};
+    });
+}
 
 /* botón Atrás de Android: cierra la hoja abierta antes de salir */
 window.alVolver=function(){
