@@ -379,7 +379,9 @@ function renderSetup(){
 /* ============ partida ============ */
 // El baño y el cumpleaños valen solo para la cuenta que se está pidiendo:
 // se marcan en su panel y no pasan de un bar al siguiente.
-function eligible(p){ return !(B && B.fuera[p.id]) }
+function eligible(p){ return !(B && B.fuera[p.id]) }            // puede pagar
+function canAsk(p){ return !(B && B.fuera[p.id]==="toilet") }   // puede pedir la cuenta
+function cumple(){ return B.fuera[B.asker]==="bday" }
 function alive(){ return S.players.filter(p=>p.money>0) }
 
 function renderGame(){
@@ -485,13 +487,15 @@ function tipText(){
 function split(){
   const tot=billTotal(), out=[];
   if(tot<=0){ return {total:tot, lines:[{id:B.asker, amount:0}], free:true} }
-  if(B.mode==="escote"){
+  if(B.mode==="escote"||(cumple()&&!(B.mode==="medias"&&B.other))){
+    // si la pide quien cumple años, su parte la pagan los demás
     const who=S.players.filter(eligible);
     const base=Math.floor(tot/who.length), rem=tot-base*who.length;
     who.forEach((p,i)=>out.push({id:p.id,amount:base+(i<rem?1:0)}));
   }else if(B.mode==="medias"&&B.other){
     const a=Math.ceil(tot/2), b=tot-a;
-    out.push({id:B.asker,amount:a},{id:B.other,amount:b});
+    if(cumple()) out.push({id:B.other,amount:tot});
+    else out.push({id:B.asker,amount:a},{id:B.other,amount:b});
   }else{
     out.push({id:B.asker,amount:tot});
   }
@@ -538,8 +542,8 @@ function billBody(){
   <div class="sect">
     <div class="sect-h"><div class="lab">Fuera de la ronda</div></div>
     <div class="muted" style="margin:-2px 0 10px;font-size:13.5px">
-      Toca a quien esté en el baño 🚻 o de cumpleaños 🎂. No paga, no se le puede
-      elegir y no entra en el reparto. Toca otra vez para quitarlo.
+      Toca a quien esté en el baño 🚻 y otra vez si cumple años 🎂. Ninguno paga;
+      el del cumpleaños sí puede pedir la cuenta. Otro toque lo quita.
     </div>
     <div class="roster">
       ${S.players.map(p=>{const e=B.fuera[p.id];
@@ -551,8 +555,8 @@ function billBody(){
   <div class="sect">
     <div class="sect-h"><div class="lab">¿Quién pide la cuenta?</div></div>
     <div class="roster">
-      ${elig.map(p=>`<button class="chip ${B.asker===p.id?"on":""}" data-ask="${p.id}">
-        <span class="tick">✓</span>${esc(p.name)}</button>`).join("")}
+      ${S.players.filter(canAsk).map(p=>`<button class="chip ${B.asker===p.id?"on":""}" data-ask="${p.id}">
+        <span class="tick">✓</span>${esc(p.name)}${B.fuera[p.id]==="bday"?" 🎂":""}</button>`).join("")}
     </div>
   </div>
 
@@ -560,9 +564,9 @@ function billBody(){
     <div class="sect-h"><div class="lab">Reparto</div></div>
     <div class="opts">
       <button class="opt ${B.mode==="solo"?"on":""}" data-m="solo">
-        <span class="dot"></span><div><b>Paga quien la pide</b><small>Lo normal</small></div></button>
-      <button class="opt ${B.mode==="medias"?"on":""} ${elig.length<2?"dis":""}" data-m="medias">
-        <span class="dot"></span><div><b>A medias 🤝</b><small>Mitad y mitad con otro</small></div></button>
+        <span class="dot"></span><div><b>${cumple()?"La pide quien cumple 🎂":"Paga quien la pide"}</b><small>${cumple()?"Se reparte entre los demás":"Lo normal"}</small></div></button>
+      <button class="opt ${B.mode==="medias"?"on":""} ${elig.some(p=>p.id!==B.asker)?"":"dis"}" data-m="medias">
+        <span class="dot"></span><div><b>A medias 🤝</b><small>${cumple()?"Paga todo el otro":"Mitad y mitad con otro"}</small></div></button>
       <button class="opt ${B.mode==="escote"?"on":""}" data-m="escote">
         <span class="dot"></span><div><b>A escote 👥</b>
         <small>Entre los ${elig.length} que no están en el baño ni de cumpleaños</small></div></button>
@@ -637,12 +641,15 @@ function onBillClick(e){
     else delete B.fuera[id];
     // si el que pedía la cuenta se sale de la ronda, pasa al siguiente
     if(B.fuera[id]){
-      if(B.asker===id) B.asker=(S.players.find(eligible)||{}).id;
-      if(B.other===id) B.other=null;
+      if(B.fuera[id]==="toilet"&&B.asker===id){
+        B.asker=(S.players.find(eligible)||{}).id; B.movido=id }
+      // al pasar de baño a cumpleaños recupera la cuenta que estaba pidiendo
+      else if(B.fuera[id]==="bday"&&B.movido===id){ B.asker=id; B.movido=null }
+      if(B.other===id||B.other===B.asker) B.other=null;
     }
     buzz(8); refreshBill(); return;
   }
-  const a=t.closest("[data-ask]"); if(a){ buzz(8); B.asker=a.dataset.ask;
+  const a=t.closest("[data-ask]"); if(a){ buzz(8); B.asker=a.dataset.ask; B.movido=null;
     if(B.other===B.asker)B.other=null; refreshBill(); return }
   const o=t.closest("[data-oth]"); if(o){ buzz(8); B.other=o.dataset.oth; refreshBill(); return }
   const m=t.closest("[data-m]"); if(m){ buzz(8); B.mode=m.dataset.m;
