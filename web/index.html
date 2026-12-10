@@ -196,7 +196,7 @@
   .opt small{color:var(--faint);font-size:12.5px}
   .opt.dis{opacity:.4;pointer-events:none}
 
-  .quick{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}
+  .quick{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-top:12px}
   .quick button{padding:11px 0;border-radius:11px;border:1px solid var(--line);background:var(--surf);
     color:var(--dim);font:inherit;font-size:14.5px;font-weight:600;cursor:pointer}
   .quick button:active{transform:scale(.94)}
@@ -493,7 +493,7 @@ function billBody(){
     <button class="fn" data-k="del">⌫</button>
   </div>
   <div class="quick">
-    ${[10,20,50,100].map(v=>`<button data-plus="${v}">+${v}</button>`).join("")}
+    ${[10,20,30,40,50,60,70,80,90,100].map(v=>`<button data-plus="${v}">+${v}</button>`).join("")}
   </div>
 
   <div class="sect">
